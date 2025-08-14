@@ -1,0 +1,78 @@
+{
+  "name": "Souqify \u2013 Order Processing (Shopify \u2192 Zambeel)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "souqify/order-created"
+      },
+      "id": "wh_order",
+      "name": "Webhook \u2013 Shopify Order Created",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -900,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.ZAMBEEL_API_BASE + '/orders' }}",
+        "method": "POST",
+        "authentication": "headerAuth",
+        "jsonParameters": true,
+        "headerParametersJson": "={\"Authorization\":\"Bearer {{$env.ZAMBEEL_API_KEY}}\",\"Content-Type\":\"application/json\"}",
+        "bodyParametersJson": "={{ JSON.stringify({ seller_id: $env.ZAMBEEL_SELLER_ID, order: $json.body }) }}"
+      },
+      "id": "push_zam",
+      "name": "HTTP \u2013 Push to Zambeel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        -660,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "from": "={{$env.TWILIO_WHATSAPP_FROM}}",
+        "to": "={{$env.WHATSAPP_TO}}",
+        "message": "\ud83d\uded2 Souqify: Order received & sent to Zambeel."
+      },
+      "id": "wa_order",
+      "name": "Twilio \u2013 WhatsApp Order Alert",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        -430,
+        120
+      ],
+      "credentials": {}
+    }
+  ],
+  "connections": {
+    "Webhook \u2013 Shopify Order Created": {
+      "main": [
+        [
+          {
+            "node": "HTTP \u2013 Push to Zambeel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP \u2013 Push to Zambeel": {
+      "main": [
+        [
+          {
+            "node": "Twilio \u2013 WhatsApp Order Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

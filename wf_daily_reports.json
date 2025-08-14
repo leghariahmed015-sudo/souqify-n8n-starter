@@ -1,0 +1,136 @@
+{
+  "name": "Souqify \u2013 Daily Reports",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days"
+            }
+          ]
+        },
+        "triggerTimes": {
+          "item": [
+            {
+              "hour": 0,
+              "minute": 0
+            }
+          ]
+        }
+      },
+      "id": "cron_daily",
+      "name": "Cron \u2013 12 AM",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [
+        -900,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://' + $env.SHOPIFY_STORE_DOMAIN + '/admin/api/' + ($env.SHOPIFY_API_VERSION || '2024-04') + '/orders.json?status=any&limit=50' }}",
+        "method": "GET",
+        "authentication": "headerAuth",
+        "jsonParameters": true,
+        "headerParametersJson": "={\"X-Shopify-Access-Token\":\"{{$env.SHOPIFY_ADMIN_TOKEN}}\"}"
+      },
+      "id": "shopify_orders",
+      "name": "HTTP \u2013 Shopify Orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        -690,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const orders=(items[0].json.orders||[]); let revenue=0; for(const o of orders){ revenue+=Number(o.total_price||0);} return [{json:{total:orders.length, revenue:revenue.toFixed(2)}}];"
+      },
+      "id": "sum",
+      "name": "Code \u2013 Summarize",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -470,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.SMTP_USER}}",
+        "toEmail": "={{$env.REPORTS_EMAIL_TO}}",
+        "subject": "Souqify \u2013 Daily Report",
+        "text": "={{`Orders: ${$json.total} | Revenue: ${$json.revenue} SAR (approx)`}}"
+      },
+      "id": "email",
+      "name": "Email \u2013 Report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [
+        -250,
+        360
+      ],
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "from": "={{$env.TWILIO_WHATSAPP_FROM}}",
+        "to": "={{$env.WHATSAPP_TO}}",
+        "message": "={{`\ud83d\udcca Souqify Daily: Orders ${$json.total} | Revenue ${$json.revenue} SAR (approx)`}}"
+      },
+      "id": "wa",
+      "name": "Twilio \u2013 WhatsApp Summary",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        -50,
+        360
+      ],
+      "credentials": {}
+    }
+  ],
+  "connections": {
+    "Cron \u2013 12 AM": {
+      "main": [
+        [
+          {
+            "node": "HTTP \u2013 Shopify Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP \u2013 Shopify Orders": {
+      "main": [
+        [
+          {
+            "node": "Code \u2013 Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code \u2013 Summarize": {
+      "main": [
+        [
+          {
+            "node": "Email \u2013 Report",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Twilio \u2013 WhatsApp Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

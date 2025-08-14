@@ -1,0 +1,167 @@
+{
+  "name": "Souqify \u2013 Ads Launch (WhatsApp Approval)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "souqify/ads/proposal"
+      },
+      "id": "wh_ads",
+      "name": "Webhook \u2013 Propose Ad",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -900,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Build ad concept from body\nconst p=$json.body||{}; const title=p.title||'New Product'; const angle=`\ud83d\udd25 ${title} \u2013 Limited Stock in KSA`;\nreturn [{json:{angle, caption_en:`{title}\\nFast COD delivery across KSA. Order now!`, caption_ar:`{title}\\n\u062a\u0648\u0635\u064a\u0644 \u0633\u0631\u064a\u0639 \u0648\u0627\u0644\u062f\u0641\u0639 \u0639\u0646\u062f \u0627\u0644\u0627\u0633\u062a\u0644\u0627\u0645 \u062f\u0627\u062e\u0644 \u0627\u0644\u0633\u0639\u0648\u062f\u064a\u0629. \u0627\u0637\u0644\u0628 \u0627\u0644\u0622\u0646!`, image:p.image||'', product_url:p.url||''}}];"
+      },
+      "id": "ad_prep",
+      "name": "Code \u2013 Build Ad Concept",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "from": "={{$env.TWILIO_WHATSAPP_FROM}}",
+        "to": "={{$env.WHATSAPP_TO}}",
+        "message": "={{`\ud83d\udce3 Ad Proposal:\\nAngle: ${$json.angle}\\nLink: ${$json.product_url}\\nReply APPROVE <daily_budget> to launch or REJECT.`}}"
+      },
+      "id": "wa_request",
+      "name": "Twilio \u2013 Request Approval",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -60
+      ],
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "souqify/ads/approval"
+      },
+      "id": "wh_approve",
+      "name": "Webhook \u2013 Approval Reply",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Expect body like: { action:'APPROVE', budget: '50' }\nconst b=$json.body||{}; if((b.action||'').toUpperCase()!=='APPROVE'){ return []; }\nreturn [{json:{budget:b.budget||'20'}}];"
+      },
+      "id": "parse_approve",
+      "name": "Code \u2013 Parse Approval",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{'https://graph.facebook.com/v20.0/act_' + ($env.META_AD_ACCOUNT_ID||'').replace('act_','') + '/campaigns'}}",
+        "method": "POST",
+        "authentication": "headerAuth",
+        "jsonParameters": true,
+        "headerParametersJson": "={\"Authorization\":\"Bearer {{$env.META_ACCESS_TOKEN}}\"}",
+        "bodyParametersJson": "={{ JSON.stringify({ name: 'Souqify \u2013 Conversions', objective: 'OUTCOME_SALES', status:'PAUSED' }) }}"
+      },
+      "id": "meta_campaign",
+      "name": "HTTP \u2013 Meta Create Campaign",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        200,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "from": "={{$env.TWILIO_WHATSAPP_FROM}}",
+        "to": "={{$env.WHATSAPP_TO}}",
+        "message": "\u2705 Meta campaign created (paused). Creating adset/ads next..."
+      },
+      "id": "wa_created",
+      "name": "Twilio \u2013 Notify Created",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        420,
+        -60
+      ],
+      "credentials": {}
+    }
+  ],
+  "connections": {
+    "Webhook \u2013 Propose Ad": {
+      "main": [
+        [
+          {
+            "node": "Code \u2013 Build Ad Concept",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code \u2013 Build Ad Concept": {
+      "main": [
+        [
+          {
+            "node": "Twilio \u2013 Request Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook \u2013 Approval Reply": {
+      "main": [
+        [
+          {
+            "node": "Code \u2013 Parse Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code \u2013 Parse Approval": {
+      "main": [
+        [
+          {
+            "node": "HTTP \u2013 Meta Create Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP \u2013 Meta Create Campaign": {
+      "main": [
+        [
+          {
+            "node": "Twilio \u2013 Notify Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "name": "Souqify \u2013 Product List (AI EN+AR \u2192 Shopify)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "cron_list",
+      "name": "Cron \u2013 List Hourly",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [
+        -980,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "lookup",
+        "sheetId": "={{$env.GOOGLE_SHEETS_ID}}",
+        "rangeDefinition": "={{$env.GOOGLE_SHEETS_TAB || 'ProductIntake'}}",
+        "options": {
+          "returnAllMatches": true
+        }
+      },
+      "id": "gs_read",
+      "name": "Google Sheets \u2013 Read Intake",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -770,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "items = items.filter(i => (String(i.json.status||'').toUpperCase())==='NEW'); return items;"
+      },
+      "id": "filter_new",
+      "name": "Filter NEW",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{$env.AI_BASE_URL + '/chat/completions'}}",
+        "method": "POST",
+        "authentication": "headerAuth",
+        "responseFormat": "json",
+        "jsonParameters": true,
+        "headerParametersJson": "={\"Authorization\":\"Bearer {{$env.AI_API_KEY}}\",\"Content-Type\":\"application/json\"}",
+        "bodyParametersJson": "={{ JSON.stringify({ model: $env.AI_MODEL, messages: [ {role:'system', content:'You write concise, high-converting ecommerce copy. Output JSON keys: title_en, title_ar, desc_en, desc_ar, tags.'}, {role:'user', content:`Make bilingual product copy for KSA dropshipping. URL: ${$json.product_url}. If title_override present, use it.`}], temperature:0.7 }) }}"
+      },
+      "id": "ai_copy",
+      "name": "HTTP \u2013 AI Copy (EN+AR)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        -350,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const c=items[0].json; const out = c.choices?.[0]?.message?.content||''; let j={}; try{j=JSON.parse(out)}catch(e){j={title_en:'Auto Product',title_ar:'\u0645\u0646\u062a\u062c',desc_en:out,desc_ar:out,tags:['souqify']}} return[{json:j}]"
+      },
+      "id": "parse_ai",
+      "name": "Parse AI Output",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://' + $env.SHOPIFY_STORE_DOMAIN + '/admin/api/' + ($env.SHOPIFY_API_VERSION || '2024-04') + '/products.json' }}",
+        "method": "POST",
+        "authentication": "headerAuth",
+        "jsonParameters": true,
+        "headerParametersJson": "={\"X-Shopify-Access-Token\":\"{{$env.SHOPIFY_ADMIN_TOKEN}}\",\"Content-Type\":\"application/json\"}",
+        "bodyParametersJson": "={{ JSON.stringify({ product: { title: $json.title_en, body_html: `<h3>${$json.title_en}</h3><p>${$json.desc_en}</p><hr/><h3 dir=\\\"rtl\\\">${$json.title_ar}</h3><p dir=\\\"rtl\\\">${$json.desc_ar}</p>`, tags: ($json.tags||[]).join(',') } }) }}"
+      },
+      "id": "shopify_create",
+      "name": "HTTP \u2013 Shopify Create Product",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        90,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "sheetId": "={{$env.GOOGLE_SHEETS_ID}}",
+        "rangeDefinition": "={{$env.GOOGLE_SHEETS_TAB || 'ProductIntake'}}",
+        "keyColumn": "product_url",
+        "options": {}
+      },
+      "id": "gs_update",
+      "name": "Google Sheets \u2013 Mark LISTED",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        310,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "from": "={{$env.TWILIO_WHATSAPP_FROM}}",
+        "to": "={{$env.WHATSAPP_TO}}",
+        "message": "\u2705 Souqify: Product listed on Shopify."
+      },
+      "id": "wa_listed",
+      "name": "Twilio \u2013 WhatsApp Listed",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -120
+      ],
+      "credentials": {}
+    }
+  ],
+  "connections": {
+    "Cron \u2013 List Hourly": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets \u2013 Read Intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets \u2013 Read Intake": {
+      "main": [
+        [
+          {
+            "node": "Filter NEW",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter NEW": {
+      "main": [
+        [
+          {
+            "node": "HTTP \u2013 AI Copy (EN+AR)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP \u2013 AI Copy (EN+AR)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output": {
+      "main": [
+        [
+          {
+            "node": "HTTP \u2013 Shopify Create Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP \u2013 Shopify Create Product": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets \u2013 Mark LISTED",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Twilio \u2013 WhatsApp Listed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

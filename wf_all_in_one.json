@@ -1,0 +1,20 @@
+{
+  "name": "Souqify \u2013 All-in-One (Activate per module)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "functionCode": "return [{json:{message:'Import & activate individual workflows: Hunt, List, Ads Approval, Order Processing, Daily Reports.'}}];"
+      },
+      "id": "info",
+      "name": "Note",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}
